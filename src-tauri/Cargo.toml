@@ -18,7 +18,7 @@ tauri-plugin-dialog = "2"
 ferrous-opencc = "0.4.0"
 
 [build-dependencies]
-tauri-build = { version = "2", default-features = false }
+tauri-build = { version = "2", default-features = false , features = [] }
 
 [dev-dependencies]
 tokio-test = "0.4"

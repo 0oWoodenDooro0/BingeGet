@@ -12,7 +12,8 @@ import {
   AlertCircle,
   Copy,
   CheckCheck,
-  Gauge,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-vue-next';
 import type { EpisodeInfo, SeriesMetadata, StreamDetails } from '../types';
 import { useEpisodePreview } from '../composables/useEpisodePreview';
@@ -41,7 +42,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'update:selectedEpisodes', val: number[]): void;
-  (e: 'change-preview', epNum: number): void;
+  (e: 'change-preview', episodeNumber: number): void;
   (e: 'probe-complete', payload: { channel: string; details: StreamDetails }): void;
 }>();
 
@@ -49,6 +50,7 @@ const videoRef = ref<HTMLVideoElement | null>(null);
 const rangeStart = ref(1);
 const rangeEnd = ref(10);
 const copiedStreamUrl = ref(false);
+const previewExpanded = ref(true);
 
 const effectiveEpisodes = computed<EpisodeInfo[]>(() => {
   if (props.session?.metadata?.value?.episodes) {
@@ -83,10 +85,10 @@ const currentDramaId = computed(() => {
 });
 
 const currentChannelName = computed(() => {
-  const ch = effectiveSelectedChannel.value;
-  if (!ch) return '預設頻道';
-  const found = effectiveMetadata.value?.channels?.find(c => c.id === ch);
-  return found ? found.name : ch;
+  const channelId = effectiveSelectedChannel.value;
+  if (!channelId) return '預設頻道';
+  const found = effectiveMetadata.value?.channels?.find((channel) => channel.id === channelId);
+  return found ? found.name : channelId;
 });
 
 // Missing episodes detection for Semi-Auto Fallback & Channel Lock
@@ -94,24 +96,24 @@ const missingEpisodes = computed<number[]>(() => {
   if (props.session?.missingEpisodesForLockedChannel?.value) {
     return props.session.missingEpisodesForLockedChannel.value;
   }
-  const ch = effectiveSelectedChannel.value;
-  if (!ch || !effectiveMetadata.value) return [];
+  const channelId = effectiveSelectedChannel.value;
+  if (!channelId || !effectiveMetadata.value) return [];
   return effectiveMetadata.value.episodes
-    .filter((ep) => {
-      if (!ep.available_channels || ep.available_channels.length === 0) return false;
-      return !ep.available_channels.includes(ch);
+    .filter((episode) => {
+      if (!episode.available_channels || episode.available_channels.length === 0) return false;
+      return !episode.available_channels.includes(channelId);
     })
-    .map((ep) => ep.ep_number);
+    .map((episode) => episode.ep_number);
 });
 
-const isEpisodeMissing = (epNum: number): boolean => {
-  return missingEpisodes.value.includes(epNum);
+const isEpisodeMissing = (episodeNumber: number): boolean => {
+  return missingEpisodes.value.includes(episodeNumber);
 };
 
 // Fallback preview composable when session is not provided directly
 const fallbackPreview = useEpisodePreview({ autoPlay: false });
 
-const activePreviewEp = computed<number>(() => {
+const activePreviewEpisode = computed<number>(() => {
   return props.session ? props.session.activePreviewEp.value : fallbackPreview.activePreviewEp.value;
 });
 
@@ -209,7 +211,7 @@ watch(streamDetails, (newDetails) => {
 const createProgressGradient = (percent: number) => {
   const clamped = Math.min(100, Math.max(0, percent));
   return {
-    background: `linear-gradient(to right, #8b5cf6 0%, #8b5cf6 ${clamped}%, #334155 ${clamped}%, #334155 100%)`,
+    background: `linear-gradient(to right, #cba6f7 0%, #cba6f7 ${clamped}%, #45475a ${clamped}%, #45475a 100%)`,
   };
 };
 
@@ -223,26 +225,23 @@ const volumeStyle = computed(() => {
 });
 
 const rawProbeData = computed<StreamDetails | null>(() => {
-  // If session is provided, bind to session.currentChannelProbe and session.channelProbeMap
   if (props.session) {
     if (props.session.currentChannelProbe?.value) {
       return props.session.currentChannelProbe.value;
     }
-    const ch = props.session.selectedChannel?.value;
-    if (ch && props.session.channelProbeMap?.value?.[ch]) {
-      return props.session.channelProbeMap.value[ch];
+    const channelId = props.session.selectedChannel?.value;
+    if (channelId && props.session.channelProbeMap?.value?.[channelId]) {
+      return props.session.channelProbeMap.value[channelId];
     }
     if (props.session.streamDetails?.value) {
       return props.session.streamDetails.value;
     }
     return null;
   }
-  // Prefer channel probe map if available for current channel
-  const ch = effectiveSelectedChannel.value;
-  if (ch && props.channelProbeMap?.[ch]) {
-    return props.channelProbeMap[ch];
+  const channelId = effectiveSelectedChannel.value;
+  if (channelId && props.channelProbeMap?.[channelId]) {
+    return props.channelProbeMap[channelId];
   }
-  // Fall back to active preview streamDetails
   if (streamDetails.value) {
     return streamDetails.value;
   }
@@ -250,26 +249,26 @@ const rawProbeData = computed<StreamDetails | null>(() => {
 });
 
 const isStreamProbed = computed(() => {
-  const p = rawProbeData.value;
-  if (!p) return false;
+  const probe = rawProbeData.value;
+  if (!probe) return false;
   const hasValidRes = Boolean(
-    p.resolution &&
-    !p.resolution.includes('需 ffprobe') &&
-    p.resolution !== '未知' &&
-    p.resolution.trim() !== ''
+    probe.resolution &&
+    !probe.resolution.includes('需 ffprobe') &&
+    probe.resolution !== '未知' &&
+    probe.resolution.trim() !== ''
   );
   const hasValidBitrate = Boolean(
-    p.bitrate &&
-    !p.bitrate.includes('需 ffprobe') &&
-    p.bitrate !== '未知' &&
-    p.bitrate.trim() !== ''
+    probe.bitrate &&
+    !probe.bitrate.includes('需 ffprobe') &&
+    probe.bitrate !== '未知' &&
+    probe.bitrate.trim() !== ''
   );
   return hasValidRes || hasValidBitrate;
 });
 
 const telemetryDisplay = computed(() => {
-  const p = rawProbeData.value;
-  if (!isStreamProbed.value || !p) {
+  const probe = rawProbeData.value;
+  if (!isStreamProbed.value || !probe) {
     return {
       resolution: '--',
       bitrate: '--',
@@ -283,22 +282,22 @@ const telemetryDisplay = computed(() => {
     return val.trim();
   };
 
-  const res = clean(p.resolution) || '--';
-  const bitrate = clean(p.bitrate) || '--';
+  const resolution = clean(probe.resolution) || '--';
+  const bitrate = clean(probe.bitrate) || '--';
 
-  const vCodec = clean(p.video_codec);
-  const aCodec = clean(p.audio_codec);
+  const videoCodec = clean(probe.video_codec);
+  const audioCodec = clean(probe.audio_codec);
   let codecs = '--';
-  if (vCodec && aCodec) {
-    codecs = `${vCodec} / ${aCodec}`;
-  } else if (vCodec) {
-    codecs = vCodec;
-  } else if (aCodec) {
-    codecs = aCodec;
+  if (videoCodec && audioCodec) {
+    codecs = `${videoCodec} / ${audioCodec}`;
+  } else if (videoCodec) {
+    codecs = videoCodec;
+  } else if (audioCodec) {
+    codecs = audioCodec;
   }
 
-  const fpsText = p.fps ? `${p.fps} fps` : '';
-  const dur = p.duration_secs ?? (duration.value > 0 ? duration.value : null);
+  const fpsText = probe.fps ? `${probe.fps} fps` : '';
+  const dur = probe.duration_secs ?? (duration.value > 0 ? duration.value : null);
   const durText = dur ? `${Math.floor(dur / 60)} 分` : '';
   let fpsDuration = '--';
   if (fpsText && durText) {
@@ -310,7 +309,7 @@ const telemetryDisplay = computed(() => {
   }
 
   return {
-    resolution: res,
+    resolution,
     bitrate,
     codecs,
     fpsDuration,
@@ -324,6 +323,10 @@ const formatTime = (secs: number) => {
   const mm = m < 10 ? '0' + m : m;
   const ss = s < 10 ? '0' + s : s;
   return `${mm}:${ss}`;
+};
+
+const formatEpisodeNumber = (episodeNumber: number) => {
+  return episodeNumber < 10 ? `0${episodeNumber}` : `${episodeNumber}`;
 };
 
 const copyStreamUrl = async () => {
@@ -340,6 +343,10 @@ const copyStreamUrl = async () => {
   }
 };
 
+const togglePreviewExpand = () => {
+  previewExpanded.value = !previewExpanded.value;
+};
+
 // Bind video ref
 onMounted(() => {
   if (videoRef.value) {
@@ -347,8 +354,8 @@ onMounted(() => {
   }
   // Initialize preview with the first episode
   if (effectiveEpisodes.value.length > 0) {
-    const firstEp = effectiveEpisodes.value[0];
-    switchPreview(firstEp.ep_number);
+    const firstEpisode = effectiveEpisodes.value[0];
+    switchPreview(firstEpisode.ep_number);
   }
 });
 
@@ -364,18 +371,20 @@ watch(videoRef, (newEl) => {
 });
 
 // Trigger preview for a specific episode directly without middleman
-const switchPreview = (epNum: number) => {
-  const ep = effectiveEpisodes.value.find(e => e.ep_number === epNum);
-  if (!ep) return;
+const switchPreview = (episodeNumber: number) => {
+  const episode = effectiveEpisodes.value.find((item) => item.ep_number === episodeNumber);
+  if (!episode) return;
+
+  previewExpanded.value = true;
 
   if (props.session) {
-    props.session.loadPreview(epNum, effectiveSelectedChannel.value);
+    props.session.loadPreview(episodeNumber, effectiveSelectedChannel.value);
   } else {
-    emit('change-preview', epNum);
+    emit('change-preview', episodeNumber);
     fallbackPreview.loadPreview(
       currentDramaId.value,
-      ep.ep_id,
-      epNum,
+      episode.ep_id,
+      episodeNumber,
       effectiveSelectedChannel.value,
       effectiveMetadata.value?.source_id
     );
@@ -383,52 +392,46 @@ const switchPreview = (epNum: number) => {
 };
 
 // Reload preview if user switches Channel in ChannelSelector
-watch(
-  effectiveSelectedChannel,
-  (newChannel, oldChannel) => {
-    if (newChannel && newChannel !== oldChannel && activePreviewEp.value) {
-      const ep = effectiveEpisodes.value.find(e => e.ep_number === activePreviewEp.value);
-      if (ep) {
-        if (props.session) {
-          props.session.loadPreview(activePreviewEp.value, newChannel);
-        } else {
-          fallbackPreview.loadPreview(
-            currentDramaId.value,
-            ep.ep_id,
-            activePreviewEp.value,
-            newChannel,
-            effectiveMetadata.value?.source_id
-          );
-        }
+watch(effectiveSelectedChannel, (newChannel, oldChannel) => {
+  if (newChannel && newChannel !== oldChannel && activePreviewEpisode.value) {
+    const episode = effectiveEpisodes.value.find((item) => item.ep_number === activePreviewEpisode.value);
+    if (episode) {
+      if (props.session) {
+        props.session.loadPreview(activePreviewEpisode.value, newChannel);
+      } else {
+        fallbackPreview.loadPreview(
+          currentDramaId.value,
+          episode.ep_id,
+          activePreviewEpisode.value,
+          newChannel,
+          effectiveMetadata.value?.source_id
+        );
       }
     }
   }
-);
+});
 
 // Watch episodes list changes
-watch(
-  effectiveEpisodes,
-  (newEps) => {
-    if (newEps.length > 0) {
-      if (!newEps.some(e => e.ep_number === activePreviewEp.value)) {
-        switchPreview(newEps[0].ep_number);
-      }
+watch(effectiveEpisodes, (nextEpisodes) => {
+  if (nextEpisodes.length > 0) {
+    if (!nextEpisodes.some((item) => item.ep_number === activePreviewEpisode.value)) {
+      switchPreview(nextEpisodes[0].ep_number);
     }
   }
-);
+});
 
 // Toggle download selection (Decoupled from preview)
-const toggleEpisode = (epNum: number) => {
+const toggleEpisode = (episodeNumber: number) => {
   if (props.session) {
-    props.session.toggleEpisode(epNum);
+    props.session.toggleEpisode(episodeNumber);
     return;
   }
   const current = [...effectiveSelectedEpisodes.value];
-  const idx = current.indexOf(epNum);
+  const idx = current.indexOf(episodeNumber);
   if (idx >= 0) {
     current.splice(idx, 1);
   } else {
-    current.push(epNum);
+    current.push(episodeNumber);
   }
   emit('update:selectedEpisodes', current);
 };
@@ -439,7 +442,7 @@ const selectAll = () => {
     props.session.selectAllEpisodes();
     return;
   }
-  emit('update:selectedEpisodes', effectiveEpisodes.value.map(e => e.ep_number));
+  emit('update:selectedEpisodes', effectiveEpisodes.value.map((item) => item.ep_number));
 };
 
 const clearAll = () => {
@@ -450,12 +453,12 @@ const clearAll = () => {
   emit('update:selectedEpisodes', []);
 };
 
-const selectFirstN = (n: number) => {
+const selectFirstN = (count: number) => {
   if (props.session) {
-    props.session.selectFirstNEpisodes(n);
+    props.session.selectFirstNEpisodes(count);
     return;
   }
-  emit('update:selectedEpisodes', effectiveEpisodes.value.slice(0, n).map(e => e.ep_number));
+  emit('update:selectedEpisodes', effectiveEpisodes.value.slice(0, count).map((item) => item.ep_number));
 };
 
 const applyRange = () => {
@@ -466,209 +469,253 @@ const applyRange = () => {
     return;
   }
   const inRange = effectiveEpisodes.value
-    .filter(e => e.ep_number >= start && e.ep_number <= end)
-    .map(e => e.ep_number);
+    .filter((item) => item.ep_number >= start && item.ep_number <= end)
+    .map((item) => item.ep_number);
   emit('update:selectedEpisodes', inRange);
 };
 </script>
 
 <template>
-  <div v-if="effectiveEpisodes.length > 0" class="rounded-xl border border-slate-800 bg-slate-900/40 p-4 space-y-4">
-    <!-- 2-Column Responsive Workspace Layout: 7:5 Cinema Master Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <!-- Left Column: Episode Picker Matrix Grid (7 Columns Deck) -->
-      <div data-testid="episode-deck" class="lg:col-span-7 space-y-3">
-        <!-- Action Bar / Batch Selection Toolbar (Inside 7-Column Episode Deck) -->
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              集數選擇 (已選 {{ effectiveSelectedEpisodes.length }} / {{ effectiveEpisodes.length }} 集)
-            </span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <button
-              type="button"
-              data-testid="btn-select-all"
-              @click="selectAll"
-              class="rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-slate-300 hover:bg-slate-700 flex items-center gap-1 transition-colors"
-            >
-              <CheckSquare class="h-3 w-3" /> 全選
-            </button>
-            <button
-              type="button"
-              data-testid="btn-clear-all"
-              @click="clearAll"
-              class="rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-slate-300 hover:bg-slate-700 flex items-center gap-1 transition-colors"
-            >
-              <Square class="h-3 w-3" /> 清空
-            </button>
-            <button
-              type="button"
-              data-testid="btn-select-first-10"
-              @click="selectFirstN(10)"
-              class="rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-slate-300 hover:bg-slate-700 transition-colors"
-            >
-              前 10 集
-            </button>
-            <button
-              type="button"
-              data-testid="btn-select-first-20"
-              @click="selectFirstN(20)"
-              class="rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-slate-300 hover:bg-slate-700 transition-colors"
-            >
-              前 20 集
-            </button>
-            
-            <div class="flex items-center gap-1 pl-2 border-l border-slate-800">
-              <input
-                v-model.number="rangeStart"
-                data-testid="input-range-start"
-                type="number"
-                class="w-12 rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-center text-xs text-slate-200"
-              />
-              <span class="text-slate-500">-</span>
-              <input
-                v-model.number="rangeEnd"
-                data-testid="input-range-end"
-                type="number"
-                class="w-12 rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-center text-xs text-slate-200"
-              />
-              <button
-                type="button"
-                data-testid="btn-apply-range"
-                @click="applyRange"
-                class="rounded border border-indigo-500/30 bg-indigo-500/20 px-2 py-0.5 text-indigo-300 hover:bg-indigo-500/30 transition-colors"
-              >
-                套用範圍
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Missing Episodes Warning Banner (Semi-Auto Fallback / Channel Lock) -->
-        <div
-          v-if="missingEpisodes.length > 0"
-          data-testid="missing-episodes-banner"
-          class="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-xs text-amber-300"
-        >
-          <AlertCircle class="h-4 w-4 shrink-0 text-amber-400" />
-          <span>
-            鎖定頻道「{{ currentChannelName }}」缺少第 {{ missingEpisodes.join('、') }} 集，請進行單集頻道配置。
+  <section v-if="effectiveEpisodes.length > 0" class="space-y-4">
+    <!-- Episode Selection Deck -->
+    <div data-testid="episode-deck" class="space-y-3">
+      <!-- Header & Batch Selection Toolbar -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <h2 class="text-sm font-semibold text-ctp-text">選擇集數</h2>
+          <span class="rounded-full bg-ctp-surface0 px-2.5 py-0.5 text-xs font-medium text-ctp-subtext0 tabular-nums">
+            已選 {{ effectiveSelectedEpisodes.length }} / {{ effectiveEpisodes.length }} 集
           </span>
         </div>
 
-        <div class="flex items-center justify-between text-xs text-slate-400 pb-1">
-          <span>點選預覽可即刻檢視畫面，點選集數卡片或勾選方塊加入下載</span>
-          <span class="text-violet-400 font-medium">預覽中：第 {{ activePreviewEp }} 集</span>
-        </div>
-
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[420px] overflow-y-auto pr-1 custom-scrollbar">
-          <div
-            v-for="ep in effectiveEpisodes"
-            :key="ep.ep_number"
-            data-testid="episode-item"
-            :data-episode-number="ep.ep_number"
-            :data-missing="isEpisodeMissing(ep.ep_number)"
-            @click="toggleEpisode(ep.ep_number)"
-            :class="[
-              'group flex items-center justify-between rounded-lg border p-2 text-xs select-none transition-all cursor-pointer',
-              isEpisodeMissing(ep.ep_number)
-                ? 'border-amber-900/60 bg-amber-950/20 text-amber-200/90 hover:border-amber-700'
-                : activePreviewEp === ep.ep_number
-                  ? 'border-violet-500 bg-violet-950/40 text-violet-100 ring-2 ring-violet-500/50 shadow-md shadow-violet-950/50'
-                  : effectiveSelectedEpisodes.includes(ep.ep_number)
-                    ? 'border-indigo-500/60 bg-indigo-950/20 text-slate-200 hover:border-indigo-400'
-                    : 'border-slate-800 bg-slate-800/40 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-            ]"
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <button
+            type="button"
+            data-testid="btn-select-all"
+            @click="selectAll"
+            class="inline-flex items-center gap-1 rounded-full bg-ctp-surface0 px-3 py-1 text-ctp-subtext1 transition-colors hover:bg-ctp-surface1 hover:text-ctp-text"
           >
-            <!-- Zone 1: Dedicated Checkbox Gutter -->
+            <CheckSquare class="h-3 w-3" />
+            <span>全選</span>
+          </button>
+          <button
+            type="button"
+            data-testid="btn-clear-all"
+            @click="clearAll"
+            class="inline-flex items-center gap-1 rounded-full bg-ctp-surface0 px-3 py-1 text-ctp-subtext1 transition-colors hover:bg-ctp-surface1 hover:text-ctp-text"
+          >
+            <Square class="h-3 w-3" />
+            <span>清空</span>
+          </button>
+          <button
+            type="button"
+            data-testid="btn-select-first-10"
+            @click="selectFirstN(10)"
+            class="rounded-full bg-ctp-surface0 px-3 py-1 text-ctp-subtext1 transition-colors hover:bg-ctp-surface1 hover:text-ctp-text"
+          >
+            前 10 集
+          </button>
+          <button
+            type="button"
+            data-testid="btn-select-first-20"
+            @click="selectFirstN(20)"
+            class="rounded-full bg-ctp-surface0 px-3 py-1 text-ctp-subtext1 transition-colors hover:bg-ctp-surface1 hover:text-ctp-text"
+          >
+            前 20 集
+          </button>
+
+          <div class="flex items-center gap-1 rounded-full bg-ctp-surface0 px-2 py-0.5">
+            <input
+              v-model.number="rangeStart"
+              data-testid="input-range-start"
+              type="number"
+              aria-label="起始集數"
+              class="w-10 bg-transparent text-center font-mono text-xs text-ctp-text tabular-nums focus:outline-none"
+            />
+            <span class="text-ctp-overlay0">-</span>
+            <input
+              v-model.number="rangeEnd"
+              data-testid="input-range-end"
+              type="number"
+              aria-label="結束集數"
+              class="w-10 bg-transparent text-center font-mono text-xs text-ctp-text tabular-nums focus:outline-none"
+            />
             <button
               type="button"
-              data-testid="episode-checkbox"
-              :data-episode-checkbox="ep.ep_number"
-              :data-checked="effectiveSelectedEpisodes.includes(ep.ep_number)"
-              :aria-label="'勾選第 ' + ep.ep_number + ' 集'"
-              @click.stop="toggleEpisode(ep.ep_number)"
-              :class="[
-                'flex items-center justify-center rounded p-1 transition-colors shrink-0',
-                effectiveSelectedEpisodes.includes(ep.ep_number)
-                  ? 'text-indigo-400 hover:text-indigo-300'
-                  : 'text-slate-500 hover:text-slate-400'
-              ]"
+              data-testid="btn-apply-range"
+              @click="applyRange"
+              class="rounded-full bg-ctp-mauve/15 px-2.5 py-0.5 font-medium text-ctp-mauve transition-colors hover:bg-ctp-mauve/25"
             >
-              <CheckSquare v-if="effectiveSelectedEpisodes.includes(ep.ep_number)" class="h-4 w-4" />
-              <Square v-else class="h-4 w-4" />
-            </button>
-
-            <!-- Zone 2: Dedicated, Unobscured Episode Title -->
-            <div class="flex-1 min-w-0 px-2 text-center flex items-center justify-center gap-1">
-              <span
-                data-testid="episode-title"
-                :data-episode-title="ep.ep_number"
-                class="font-mono font-medium text-xs text-slate-200 truncate select-none block"
-              >
-                第 {{ ep.ep_number < 10 ? '0' + ep.ep_number : ep.ep_number }} 集
-              </span>
-              <span
-                v-if="isEpisodeMissing(ep.ep_number)"
-                data-testid="missing-episode-badge"
-                class="rounded bg-amber-900/70 border border-amber-700/50 px-1 py-0.2 text-[10px] text-amber-300 font-sans"
-              >
-                缺集
-              </span>
-            </div>
-
-            <!-- Zone 3: Dedicated Preview Trigger Button -->
-            <button
-              type="button"
-              data-testid="btn-preview-episode"
-              :data-episode-preview="ep.ep_number"
-              :data-active="activePreviewEp === ep.ep_number"
-              :disabled="isEpisodeMissing(ep.ep_number)"
-              :title="isEpisodeMissing(ep.ep_number) ? '當前鎖定頻道未提供此集數' : '預覽播放'"
-              @click.stop="!isEpisodeMissing(ep.ep_number) && switchPreview(ep.ep_number)"
-              :class="[
-                'flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors shrink-0',
-                isEpisodeMissing(ep.ep_number)
-                  ? 'opacity-40 cursor-not-allowed bg-slate-800 text-slate-500 border border-slate-800'
-                  : activePreviewEp === ep.ep_number
-                    ? 'bg-violet-600 text-white shadow-xs'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700/60'
-              ]"
-            >
-              <span class="sr-only" data-testid="btn-preview-ep"></span>
-              <Play class="h-3 w-3 fill-current" :class="{ 'animate-pulse': isPlaying && activePreviewEp === ep.ep_number }" />
-              <span>{{ activePreviewEp === ep.ep_number ? '播放中' : '預覽' }}</span>
+              套用範圍
             </button>
           </div>
         </div>
       </div>
 
-      <!-- Right Column: Episode Preview Dock (5 Columns Deck) -->
+      <!-- Missing Episodes Warning Banner (Semi-Auto Fallback / Channel Lock) -->
       <div
-        data-testid="preview-dock"
-        class="lg:col-span-5 flex flex-col rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-3"
+        v-if="missingEpisodes.length > 0"
+        data-testid="missing-episodes-banner"
+        class="flex items-center gap-2 rounded-2xl bg-ctp-peach/15 px-4 py-2.5 text-xs text-ctp-peach"
       >
-        <!-- Dock Header -->
-        <div class="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
-          <div class="flex items-center gap-2">
-            <Tv class="h-4 w-4 text-violet-400" />
-            <span class="text-xs font-semibold text-slate-200">
-              集數預覽 (第 {{ activePreviewEp }} 集)
+        <AlertCircle class="h-4 w-4 shrink-0" />
+        <span>
+          鎖定頻道「{{ currentChannelName }}」缺少第 {{ missingEpisodes.join('、') }} 集，請進行單集頻道配置。
+        </span>
+      </div>
+
+      <!-- Episode Matrix Grid -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-[280px] overflow-y-auto pr-1 episode-deck-scrollbar">
+        <div
+          v-for="episode in effectiveEpisodes"
+          :key="episode.ep_number"
+          data-testid="episode-item"
+          :data-episode-number="episode.ep_number"
+          :data-missing="isEpisodeMissing(episode.ep_number)"
+          @click="toggleEpisode(episode.ep_number)"
+          :class="[
+            'group flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-xs select-none transition-colors cursor-pointer',
+            isEpisodeMissing(episode.ep_number)
+              ? 'border-ctp-peach/40 bg-ctp-peach/10 text-ctp-peach hover:border-ctp-peach/70'
+              : activePreviewEpisode === episode.ep_number
+                ? 'border-ctp-mauve bg-ctp-mauve/15 text-ctp-text'
+                : effectiveSelectedEpisodes.includes(episode.ep_number)
+                  ? 'border-ctp-mauve/50 bg-ctp-mauve/10 text-ctp-text hover:border-ctp-mauve/80'
+                  : 'border-ctp-surface1/50 bg-ctp-surface0 text-ctp-subtext0 hover:bg-ctp-surface1/70 hover:text-ctp-text'
+          ]"
+        >
+          <!-- Zone 1: Dedicated Checkbox Gutter -->
+          <button
+            type="button"
+            data-testid="episode-checkbox"
+            :data-episode-checkbox="episode.ep_number"
+            :data-checked="effectiveSelectedEpisodes.includes(episode.ep_number)"
+            :aria-label="'勾選第 ' + episode.ep_number + ' 集'"
+            @click.stop="toggleEpisode(episode.ep_number)"
+            :class="[
+              'flex items-center justify-center rounded p-0.5 transition-colors shrink-0',
+              effectiveSelectedEpisodes.includes(episode.ep_number)
+                ? 'text-ctp-mauve'
+                : 'text-ctp-overlay0 hover:text-ctp-subtext0'
+            ]"
+          >
+            <CheckSquare v-if="effectiveSelectedEpisodes.includes(episode.ep_number)" class="h-4 w-4" />
+            <Square v-else class="h-4 w-4" />
+          </button>
+
+          <!-- Zone 2: Dedicated, Unobscured Episode Title -->
+          <div class="flex flex-1 min-w-0 items-center justify-center gap-1">
+            <span
+              data-testid="episode-title"
+              :data-episode-title="episode.ep_number"
+              class="font-mono font-medium text-xs text-ctp-text truncate select-none tabular-nums"
+            >
+              第 {{ formatEpisodeNumber(episode.ep_number) }} 集
+            </span>
+            <span
+              v-if="isEpisodeMissing(episode.ep_number)"
+              data-testid="missing-episode-badge"
+              class="rounded-full bg-ctp-peach/20 px-1.5 py-0.5 text-[10px] font-sans font-medium text-ctp-peach"
+            >
+              缺集
             </span>
           </div>
+
+          <!-- Zone 3: Dedicated Preview Trigger Button -->
+          <button
+            type="button"
+            data-testid="btn-preview-episode"
+            :data-episode-preview="episode.ep_number"
+            :data-active="activePreviewEpisode === episode.ep_number"
+            :disabled="isEpisodeMissing(episode.ep_number)"
+            :title="isEpisodeMissing(episode.ep_number) ? '當前鎖定頻道未提供此集數' : '預覽播放'"
+            @click.stop="!isEpisodeMissing(episode.ep_number) && switchPreview(episode.ep_number)"
+            :class="[
+              'flex h-7 w-7 items-center justify-center rounded-full transition-colors shrink-0',
+              isEpisodeMissing(episode.ep_number)
+                ? 'opacity-40 cursor-not-allowed bg-ctp-surface1 text-ctp-overlay0'
+                : activePreviewEpisode === episode.ep_number
+                  ? 'bg-ctp-mauve text-ctp-crust'
+                  : 'bg-ctp-surface1/80 text-ctp-subtext0 hover:bg-ctp-surface2 hover:text-ctp-text'
+            ]"
+            :aria-label="'預覽第 ' + episode.ep_number + ' 集'"
+          >
+            <span class="sr-only" data-testid="btn-preview-ep"></span>
+            <Play
+              class="h-3 w-3 fill-current"
+              :class="{ 'animate-pulse': isPlaying && activePreviewEpisode === episode.ep_number }"
+            />
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Expandable / Collapsible Inline Preview Player Panel -->
+    <div
+      data-testid="preview-dock"
+      class="rounded-2xl border border-ctp-surface1/70 bg-ctp-mantle overflow-hidden"
+    >
+      <!-- Compact Header Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-ctp-surface1/50">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <Tv class="h-4 w-4 text-ctp-mauve shrink-0" />
+          <span class="text-sm font-semibold text-ctp-text truncate">
+            內嵌預覽 · 第 {{ formatEpisodeNumber(activePreviewEpisode) }} 集
+          </span>
           <span
             data-testid="channel-indicator"
-            class="text-[11px] text-slate-400 font-mono truncate max-w-[150px]"
+            class="rounded-full bg-ctp-surface0 px-2.5 py-0.5 text-[11px] font-mono text-ctp-subtext0 truncate max-w-[140px]"
             :title="currentChannelName"
           >
             {{ currentChannelName }}
           </span>
+          <span
+            data-testid="telemetry-status-badge"
+            :data-probed="isStreamProbed"
+            :class="[
+              'rounded-full px-2.5 py-0.5 text-[11px] font-medium shrink-0',
+              isStreamProbed
+                ? 'bg-ctp-sapphire/15 text-ctp-sapphire'
+                : 'bg-ctp-surface0 text-ctp-overlay1'
+            ]"
+          >
+            {{ isStreamProbed ? '串流就緒' : '未探測' }}
+          </span>
         </div>
 
-        <!-- Video Player Window (0-HUD: Zero HUD overlays superimposed over video) -->
-        <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-black border border-slate-800 flex items-center justify-center shadow-inner">
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="btn-copy-stream-url"
+            :data-copied="copiedStreamUrl"
+            :disabled="!currentStreamSource"
+            @click="copyStreamUrl"
+            class="inline-flex items-center gap-1.5 rounded-full bg-ctp-surface0 px-3 py-1.5 text-xs font-medium text-ctp-text transition-colors hover:bg-ctp-surface1 disabled:cursor-not-allowed disabled:opacity-40"
+            :title="currentStreamSource || '複製串流網址'"
+          >
+            <CheckCheck v-if="copiedStreamUrl" class="h-3.5 w-3.5 text-ctp-green" />
+            <Copy v-else class="h-3.5 w-3.5 text-ctp-subtext0" />
+            <span>{{ copiedStreamUrl ? '已複製' : '複製串流' }}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="btn-toggle-preview-expand"
+            :aria-expanded="previewExpanded"
+            @click="togglePreviewExpand"
+            class="inline-flex items-center gap-1 rounded-full bg-ctp-surface0 px-3 py-1.5 text-xs font-medium text-ctp-subtext0 transition-colors hover:bg-ctp-surface1 hover:text-ctp-text"
+          >
+            <span>{{ previewExpanded ? '收合預覽' : '展開預覽' }}</span>
+            <ChevronUp v-if="previewExpanded" class="h-3.5 w-3.5" />
+            <ChevronDown v-else class="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Video Viewport & Controls (v-show keeps <video> mounted per media-preview-lifecycle) -->
+      <div v-show="previewExpanded" data-testid="preview-player-body" class="p-4 space-y-3">
+        <!-- 16:9 Video Player Window (0-HUD: Zero HUD overlays superimposed over video) -->
+        <div class="relative aspect-video w-full overflow-hidden rounded-xl bg-ctp-crust flex items-center justify-center">
           <video
             ref="videoRef"
             data-testid="preview-video"
@@ -682,9 +729,9 @@ const applyRange = () => {
           <div
             v-if="loadingStream"
             data-testid="preview-loading-overlay"
-            class="absolute inset-0 flex flex-col items-center justify-center bg-black/75 backdrop-blur-xs text-xs text-slate-300 gap-2 z-10"
+            class="absolute inset-0 flex flex-col items-center justify-center bg-ctp-crust/80 text-xs text-ctp-subtext1 gap-2 z-10"
           >
-            <Loader2 class="h-6 w-6 animate-spin text-violet-400" />
+            <Loader2 class="h-6 w-6 animate-spin text-ctp-mauve" />
             <span>串流與指標分析中...</span>
           </div>
 
@@ -692,19 +739,19 @@ const applyRange = () => {
           <div
             v-else-if="streamError"
             data-testid="preview-error-overlay"
-            class="absolute inset-0 flex flex-col items-center justify-center bg-black/85 p-4 text-center text-xs text-rose-300 gap-2 z-10"
+            class="absolute inset-0 flex flex-col items-center justify-center bg-ctp-crust/90 p-4 text-center text-xs text-ctp-red gap-2 z-10"
           >
-            <AlertCircle class="h-6 w-6 text-rose-400" />
+            <AlertCircle class="h-6 w-6 text-ctp-red" />
             <span class="max-w-[90%]">{{ streamError }}</span>
-            <span class="text-[11px] text-slate-400 max-w-[90%]">
+            <span class="text-[11px] text-ctp-subtext0 max-w-[90%]">
               提示：若系統缺少解碼器，請檢查本機 GStreamer 套件或複製串流網址使用外部播放器 (如 VLC / mpv) 播放。
             </span>
             <div class="flex items-center gap-2 mt-1">
               <button
                 type="button"
                 data-testid="btn-retry-preview"
-                @click="switchPreview(activePreviewEp)"
-                class="rounded bg-rose-950/50 border border-rose-800 px-2.5 py-1 text-[11px] text-rose-200 hover:bg-rose-900/50 transition-colors"
+                @click="switchPreview(activePreviewEpisode)"
+                class="rounded-full bg-ctp-red/15 px-3.5 py-1 text-xs font-medium text-ctp-red transition-colors hover:bg-ctp-red/25"
               >
                 重新重試
               </button>
@@ -712,186 +759,135 @@ const applyRange = () => {
                 v-if="currentStreamSource"
                 type="button"
                 @click="copyStreamUrl"
-                class="rounded bg-slate-800 border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-700 transition-colors"
+                class="rounded-full bg-ctp-surface0 px-3.5 py-1 text-xs font-medium text-ctp-text transition-colors hover:bg-ctp-surface1"
               >
                 {{ copiedStreamUrl ? '已複製網址' : '複製串流網址' }}
               </button>
             </div>
           </div>
 
-          <!-- Standby Play Overlay / Placeholder -->
+          <!-- Standby Play Overlay -->
           <div
             v-else-if="!isPlaying"
             data-testid="preview-standby-overlay"
             @click="togglePlay"
-            class="absolute inset-0 flex flex-col items-center justify-center bg-black/40 hover:bg-black/50 transition-colors cursor-pointer z-10 group"
+            class="absolute inset-0 flex flex-col items-center justify-center bg-ctp-crust/45 hover:bg-ctp-crust/55 transition-colors cursor-pointer z-10 group"
           >
-            <div class="flex h-12 w-12 items-center justify-center rounded-full bg-violet-600/90 text-white shadow-lg transition-transform group-hover:scale-110 group-hover:bg-violet-600">
-              <Play class="h-6 w-6 fill-current translate-x-0.5" />
+            <div class="flex h-12 w-12 items-center justify-center rounded-full bg-ctp-mauve text-ctp-crust transition-transform group-hover:scale-105">
+              <Play class="h-5 w-5 fill-current translate-x-0.5" />
             </div>
-            <span class="mt-2 text-xs font-medium text-slate-200 drop-shadow">點擊開始預覽播放</span>
+            <span class="mt-2.5 text-xs font-medium text-ctp-text">點擊開始預覽播放</span>
           </div>
         </div>
 
-        <!-- Timeline Scrubber & Progress Display with Dynamic Gradient Fill -->
-        <div data-testid="timeline-scrubber" class="flex items-center gap-2 pt-1">
-          <input
-            data-testid="preview-scrubber"
-            data-timeline-scrubber
-            type="range"
-            min="0"
-            :max="duration > 0 ? duration : 100"
-            step="1"
-            :value="currentTime"
-            :style="scrubberStyle"
-            @input="seekTo(Number(($event.target as HTMLInputElement).value))"
-            class="h-1.5 w-full cursor-pointer appearance-none rounded-lg accent-violet-500"
-          />
-          <span
-            data-testid="timeline-time-display"
-            class="text-[10px] font-mono text-slate-400 shrink-0 select-none"
-          >
-            {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
-          </span>
-        </div>
-
-        <!-- Video Player Controls & Quick Actions -->
-        <div class="flex items-center justify-between gap-2 text-xs">
-          <!-- Player Controls -->
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="btn-play-pause"
-              @click="togglePlay"
-              class="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition-colors"
-              :aria-label="isPlaying ? '暫停' : '播放'"
-            >
-              <Pause v-if="isPlaying" class="h-3.5 w-3.5" />
-              <Play v-else class="h-3.5 w-3.5 fill-current" />
-            </button>
-            <button
-              type="button"
-              data-testid="btn-mute"
-              @click="toggleMute"
-              class="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition-colors"
-              :aria-label="isMuted ? '解除靜音' : '靜音'"
-            >
-              <VolumeX v-if="isMuted" class="h-3.5 w-3.5 text-slate-400" />
-              <Volume2 v-else class="h-3.5 w-3.5 text-violet-400" />
-            </button>
-            <!-- Continuous Volume Slider with Dynamic Gradient Fill -->
-            <div data-testid="volume-slider" class="flex items-center">
-              <input
-                data-testid="preview-volume"
-                data-volume-slider
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                :value="volume"
-                :style="volumeStyle"
-                @input="setVolume(Number(($event.target as HTMLInputElement).value))"
-                class="h-1.5 w-16 cursor-pointer appearance-none rounded-lg accent-violet-500"
-                aria-label="音量控制"
-              />
-            </div>
-          </div>
-
-          <!-- Single-click Copy Stream URL Button with visual feedback -->
-          <button
-            type="button"
-            data-testid="btn-copy-stream-url"
-            :disabled="!currentStreamSource"
-            @click="copyStreamUrl"
-            class="rounded border border-slate-700 bg-slate-800/80 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-700 flex items-center gap-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            :title="currentStreamSource || '複製串流網址'"
-          >
-            <CheckCheck v-if="copiedStreamUrl" class="h-3 w-3 text-emerald-400" />
-            <Copy v-else class="h-3 w-3" />
-            <span>{{ copiedStreamUrl ? '已複製' : '複製串流' }}</span>
-          </button>
-        </div>
-
-        <!-- Dedicated Stream Telemetry Dashboard (Directly below player controls) -->
-        <div
-          data-testid="telemetry-dashboard"
-          class="rounded-xl border border-slate-800 bg-slate-900/40 p-3.5 space-y-2.5 shadow-sm text-xs"
-        >
-          <div class="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
-            <div class="flex items-center gap-1.5 text-slate-300 font-medium text-[11px]">
-              <Gauge class="h-3.5 w-3.5 text-emerald-400" />
-              <span>串流遙測參數</span>
-            </div>
+        <!-- Scrubber & Playback Controls -->
+        <div class="space-y-2">
+          <div data-testid="timeline-scrubber" class="flex items-center gap-3">
+            <input
+              data-testid="preview-scrubber"
+              data-timeline-scrubber
+              type="range"
+              min="0"
+              :max="duration > 0 ? duration : 100"
+              step="1"
+              :value="currentTime"
+              :style="scrubberStyle"
+              @input="seekTo(Number(($event.target as HTMLInputElement).value))"
+              class="h-1.5 w-full cursor-pointer appearance-none rounded-full accent-ctp-mauve"
+            />
             <span
-              data-testid="telemetry-status-badge"
-              :data-probed="isStreamProbed"
-              :class="[
-                'text-[10px] px-1.5 py-0.5 rounded border',
-                isStreamProbed
-                  ? 'text-emerald-400 bg-emerald-950/60 border-emerald-800/50'
-                  : 'text-slate-400 bg-slate-950/60 border-slate-800/50'
-              ]"
+              data-testid="timeline-time-display"
+              class="text-xs font-mono text-ctp-subtext0 shrink-0 select-none tabular-nums"
             >
-              {{ isStreamProbed ? '探測正常' : '未探測' }}
+              {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
             </span>
           </div>
 
-          <div class="grid grid-cols-2 gap-2 text-[11px]">
-            <div class="rounded bg-slate-950/60 border border-slate-800/60 p-2">
-              <div class="text-slate-400 text-[10px]">畫質規格</div>
-              <div
-                data-testid="telemetry-resolution"
-                class="font-mono font-medium text-emerald-300 mt-0.5"
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="btn-play-pause"
+                @click="togglePlay"
+                class="flex h-8 w-8 items-center justify-center rounded-full bg-ctp-mauve text-ctp-crust transition-opacity hover:opacity-90"
+                :aria-label="isPlaying ? '暫停' : '播放'"
               >
-                {{ telemetryDisplay.resolution }}
-              </div>
-            </div>
-
-            <div class="rounded bg-slate-950/60 border border-slate-800/60 p-2">
-              <div class="text-slate-400 text-[10px]">即時碼率</div>
-              <div
-                data-testid="telemetry-bitrate"
-                class="font-mono font-medium text-sky-300 mt-0.5"
+                <Pause v-if="isPlaying" class="h-3.5 w-3.5" />
+                <Play v-else class="h-3.5 w-3.5 fill-current translate-x-0.5" />
+              </button>
+              <button
+                type="button"
+                data-testid="btn-mute"
+                @click="toggleMute"
+                class="flex h-8 w-8 items-center justify-center rounded-full bg-ctp-surface0 text-ctp-subtext0 transition-colors hover:bg-ctp-surface1 hover:text-ctp-text"
+                :aria-label="isMuted ? '解除靜音' : '靜音'"
               >
-                {{ telemetryDisplay.bitrate }}
-              </div>
-            </div>
-
-            <div class="rounded bg-slate-950/60 border border-slate-800/60 p-2">
-              <div class="text-slate-400 text-[10px]">視訊/音訊編碼</div>
-              <div
-                data-testid="telemetry-codecs"
-                class="font-mono text-slate-300 mt-0.5 truncate"
-              >
-                {{ telemetryDisplay.codecs }}
-              </div>
-            </div>
-
-            <div class="rounded bg-slate-950/60 border border-slate-800/60 p-2">
-              <div class="text-slate-400 text-[10px]">影格率 / 總時長</div>
-              <div
-                data-testid="telemetry-fps-duration"
-                class="font-mono text-slate-300 mt-0.5"
-              >
-                {{ telemetryDisplay.fpsDuration }}
+                <VolumeX v-if="isMuted" class="h-4 w-4 text-ctp-overlay1" />
+                <Volume2 v-else class="h-4 w-4 text-ctp-mauve" />
+              </button>
+              <div data-testid="volume-slider" class="flex items-center">
+                <input
+                  data-testid="preview-volume"
+                  data-volume-slider
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  :value="volume"
+                  :style="volumeStyle"
+                  @input="setVolume(Number(($event.target as HTMLInputElement).value))"
+                  class="h-1.5 w-20 cursor-pointer appearance-none rounded-full accent-ctp-mauve"
+                  aria-label="音量控制"
+                />
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      <!-- Bottom Single-Row Telemetry Strip (always visible for quick inspection) -->
+      <div
+        data-testid="telemetry-dashboard"
+        class="flex flex-wrap items-center gap-2 border-t border-ctp-surface1/50 bg-ctp-surface0 px-4 py-2.5 font-mono text-xs tabular-nums"
+      >
+        <span class="inline-flex items-center gap-1.5 rounded-lg bg-ctp-mantle px-2.5 py-1 text-ctp-subtext0">
+          <span class="text-ctp-overlay1">畫質</span>
+          <span data-testid="telemetry-resolution" class="font-medium text-ctp-text">
+            {{ telemetryDisplay.resolution }}
+          </span>
+        </span>
+        <span class="inline-flex items-center gap-1.5 rounded-lg bg-ctp-mantle px-2.5 py-1 text-ctp-subtext0">
+          <span class="text-ctp-overlay1">編碼</span>
+          <span data-testid="telemetry-codecs" class="font-medium text-ctp-text">
+            {{ telemetryDisplay.codecs }}
+          </span>
+        </span>
+        <span class="inline-flex items-center gap-1.5 rounded-lg bg-ctp-mantle px-2.5 py-1 text-ctp-subtext0">
+          <span class="text-ctp-overlay1">碼率</span>
+          <span data-testid="telemetry-bitrate" class="font-medium text-ctp-sapphire">
+            {{ telemetryDisplay.bitrate }}
+          </span>
+        </span>
+        <span class="inline-flex items-center gap-1.5 rounded-lg bg-ctp-mantle px-2.5 py-1 text-ctp-subtext0">
+          <span class="text-ctp-overlay1">影格</span>
+          <span data-testid="telemetry-fps-duration" class="font-medium text-ctp-text">
+            {{ telemetryDisplay.fpsDuration }}
+          </span>
+        </span>
+      </div>
     </div>
-  </div>
+  </section>
 </template>
 
 <style scoped>
-.custom-scrollbar::-webkit-scrollbar {
+.episode-deck-scrollbar::-webkit-scrollbar {
   width: 4px;
 }
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
+.episode-deck-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
 }
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(51, 65, 85, 0.6);
-  border-radius: 2px;
+.episode-deck-scrollbar::-webkit-scrollbar-thumb {
+  background: #45475a;
+  border-radius: 9999px;
 }
 </style>
