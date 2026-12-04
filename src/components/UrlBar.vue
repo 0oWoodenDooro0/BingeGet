@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Search, Loader2, Globe, Tv, AlertCircle } from 'lucide-vue-next';
+import { Search, Loader2, Globe, AlertCircle, X } from 'lucide-vue-next';
 import SearchResultList from './SearchResultList.vue';
 import type { SearchResult } from '../types';
 
@@ -25,9 +25,17 @@ const searching = ref(false);
 const searched = ref(false);
 const searchError = ref('');
 const results = ref<SearchResult[]>([]);
+const popoverOpen = ref(false);
 
 const isTauri = () => {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+};
+
+const switchMode = (nextMode: 'search' | 'url') => {
+  mode.value = nextMode;
+  if (nextMode === 'url') {
+    popoverOpen.value = false;
+  }
 };
 
 const handleParse = () => {
@@ -43,6 +51,7 @@ const handleSearch = async () => {
   searched.value = true;
   searchError.value = '';
   results.value = [];
+  popoverOpen.value = true;
 
   try {
     if (props.onSearch) {
@@ -73,118 +82,177 @@ const handleSearch = async () => {
 
 const handleSelect = (result: SearchResult) => {
   url.value = result.url;
+  popoverOpen.value = false;
   emit('select-result', result);
+};
+
+const handleSearchFocus = () => {
+  if (searched.value && (results.value.length > 0 || searchError.value)) {
+    popoverOpen.value = true;
+  }
+};
+
+const clearInput = () => {
+  if (mode.value === 'search') {
+    keyword.value = '';
+    searched.value = false;
+    results.value = [];
+    searchError.value = '';
+    popoverOpen.value = false;
+  } else {
+    url.value = '';
+  }
 };
 </script>
 
 <template>
-  <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4 shadow-sm backdrop-blur-sm">
-    <!-- Mode Tabs -->
-    <div class="mb-3 flex items-center gap-2 border-b border-slate-800/80 pb-3">
-      <button
-        type="button"
-        data-testid="tab-search"
-        @click="mode = 'search'"
-        :class="[
-          'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all',
-          mode === 'search'
-            ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
-            : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
-        ]"
-      >
-        <Search class="h-3.5 w-3.5" />
-        <span>影集搜尋</span>
-      </button>
+  <div class="relative w-full">
+    <!-- Unified Material 3 Pill Bar -->
+    <div
+      class="flex items-center gap-2 rounded-full border border-ctp-surface1/70 bg-ctp-surface0 p-1.5 transition-colors focus-within:border-ctp-mauve"
+    >
+      <!-- Segmented Mode Toggle -->
+      <div class="flex shrink-0 items-center rounded-full bg-ctp-mantle p-0.5">
+        <button
+          type="button"
+          data-testid="tab-search"
+          @click="switchMode('search')"
+          :class="[
+            'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
+            mode === 'search'
+              ? 'bg-ctp-surface1 text-ctp-text'
+              : 'text-ctp-subtext0 hover:text-ctp-text'
+          ]"
+        >
+          <Search class="h-3.5 w-3.5" />
+          <span>影集搜尋</span>
+        </button>
 
-      <button
-        type="button"
-        data-testid="tab-url"
-        @click="mode = 'url'"
-        :class="[
-          'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all',
-          mode === 'url'
-            ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
-            : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
-        ]"
-      >
-        <Globe class="h-3.5 w-3.5" />
-        <span>直接輸入網址</span>
-      </button>
-    </div>
+        <button
+          type="button"
+          data-testid="tab-url"
+          @click="switchMode('url')"
+          :class="[
+            'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
+            mode === 'url'
+              ? 'bg-ctp-surface1 text-ctp-text'
+              : 'text-ctp-subtext0 hover:text-ctp-text'
+          ]"
+        >
+          <Globe class="h-3.5 w-3.5" />
+          <span>直接輸入網址</span>
+        </button>
+      </div>
 
-    <!-- Search Mode View -->
-    <div v-if="mode === 'search'" class="space-y-3">
-      <div class="flex gap-2">
-        <div class="relative flex-1">
-          <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500">
-            <Tv class="h-4 w-4" />
-          </div>
+      <!-- Search Mode Input + Submit -->
+      <template v-if="mode === 'search'">
+        <div class="relative flex flex-1 items-center min-w-0">
           <input
             v-model="keyword"
             data-testid="search-input"
             type="text"
             placeholder="輸入影集名稱或關鍵字"
-            class="w-full rounded-lg border border-slate-700/80 bg-slate-800/80 py-2.5 pl-10 pr-4 text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:bg-slate-800 focus:outline-none"
+            class="w-full bg-transparent px-2.5 py-1.5 text-sm text-ctp-text placeholder-ctp-overlay0 focus:outline-none"
+            @focus="handleSearchFocus"
             @keyup.enter="handleSearch"
           />
+          <button
+            v-if="keyword"
+            type="button"
+            data-testid="btn-clear-input"
+            @click="clearInput"
+            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ctp-overlay1 transition-colors hover:bg-ctp-surface1 hover:text-ctp-text"
+            aria-label="清除輸入"
+          >
+            <X class="h-3.5 w-3.5" />
+          </button>
         </div>
+
         <button
           data-testid="search-btn"
           type="button"
           @click="handleSearch"
           :disabled="searching || loading || !keyword.trim()"
-          class="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-600/30 transition-all hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-ctp-mauve px-5 py-1.5 text-sm font-medium text-ctp-crust transition-opacity hover:opacity-90 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Loader2 v-if="searching" class="h-4 w-4 animate-spin" />
           <Search v-else class="h-4 w-4" />
-          <span>{{ searching ? '搜尋中...' : '搜尋' }}</span>
+          <span>{{ searching ? '搜尋中' : '搜尋' }}</span>
         </button>
-      </div>
+      </template>
 
-      <!-- Search Error Banner -->
-      <div v-if="searchError" class="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-300">
-        <AlertCircle class="h-4 w-4 shrink-0 text-rose-400" />
-        <span>{{ searchError }}</span>
-      </div>
-
-      <!-- Delegated Search Results & States -->
-      <SearchResultList
-        :results="results"
-        :searching="searching"
-        :searched="searched"
-        :keyword="keyword"
-        @select="handleSelect"
-      />
-    </div>
-
-    <!-- Direct URL Mode View -->
-    <div v-else class="space-y-2">
-      <div class="flex gap-2">
-        <div class="relative flex-1">
-          <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500">
-            <Globe class="h-4 w-4" />
-          </div>
+      <!-- Direct URL Mode Input + Submit -->
+      <template v-else>
+        <div class="relative flex flex-1 items-center min-w-0">
           <input
             v-model="url"
             data-testid="url-input"
             type="text"
-            placeholder="影集網址"
-            class="w-full rounded-lg border border-slate-700/80 bg-slate-800/80 py-2.5 pl-10 pr-4 text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:bg-slate-800 focus:outline-none"
+            placeholder="貼上影集頁面網址"
+            class="w-full bg-transparent px-2.5 py-1.5 text-sm text-ctp-text placeholder-ctp-overlay0 focus:outline-none"
             @keyup.enter="handleParse"
           />
+          <button
+            v-if="url"
+            type="button"
+            data-testid="btn-clear-input"
+            @click="clearInput"
+            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ctp-overlay1 transition-colors hover:bg-ctp-surface1 hover:text-ctp-text"
+            aria-label="清除輸入"
+          >
+            <X class="h-3.5 w-3.5" />
+          </button>
         </div>
+
         <button
           data-testid="submit-btn"
           type="button"
           @click="handleParse"
           :disabled="loading || !url.trim()"
-          class="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-600/30 transition-all hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-ctp-mauve px-5 py-1.5 text-sm font-medium text-ctp-crust transition-opacity hover:opacity-90 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Loader2 v-if="loading" class="h-4 w-4 animate-spin" />
           <Search v-else class="h-4 w-4" />
-          <span>{{ loading ? '解析中...' : '開始解析' }}</span>
+          <span>{{ loading ? '解析中' : '解析' }}</span>
+        </button>
+      </template>
+    </div>
+
+    <!-- Floating Search Results Popover -->
+    <div
+      v-if="mode === 'search' && popoverOpen && (searching || searched || searchError)"
+      class="absolute left-0 right-0 top-full z-40 mt-2 space-y-2"
+    >
+      <!-- Search Error Banner -->
+      <div
+        v-if="searchError"
+        class="flex items-center justify-between gap-2 rounded-2xl border border-ctp-red/40 bg-ctp-surface0 px-4 py-3 text-xs text-ctp-red"
+      >
+        <div class="flex items-center gap-2">
+          <AlertCircle class="h-4 w-4 shrink-0" />
+          <span>{{ searchError }}</span>
+        </div>
+        <button
+          type="button"
+          @click="popoverOpen = false"
+          class="rounded-full p-1 text-ctp-subtext0 hover:bg-ctp-surface1 hover:text-ctp-text"
+        >
+          <X class="h-3.5 w-3.5" />
         </button>
       </div>
+
+      <!-- Delegated Search Results & States -->
+      <SearchResultList
+        v-if="!searchError"
+        :results="results"
+        :searching="searching"
+        :searched="searched"
+        :keyword="keyword"
+        closable
+        @select="handleSelect"
+        @close="popoverOpen = false"
+        @switch-url-mode="switchMode('url')"
+      />
     </div>
   </div>
 </template>

@@ -48,7 +48,7 @@ describe('EpisodePicker.vue', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders 7:5 deck layout with episode-deck on left (lg:col-span-7) and preview-dock on right (lg:col-span-5)', () => {
+  it('renders episode-deck and expandable/collapsible preview-dock with mounted video element', async () => {
     const wrapper = mount(EpisodePicker, {
       props: {
         episodes: sampleEpisodes,
@@ -58,22 +58,30 @@ describe('EpisodePicker.vue', () => {
       },
     });
 
-    const grid = wrapper.find('.grid.grid-cols-1.lg\\:grid-cols-12.gap-5');
-    expect(grid.exists()).toBe(true);
-
     const episodeDeck = wrapper.find('[data-testid="episode-deck"]');
     expect(episodeDeck.exists()).toBe(true);
-    expect(episodeDeck.classes()).toContain('lg:col-span-7');
 
     const dock = wrapper.find('[data-testid="preview-dock"]');
     expect(dock.exists()).toBe(true);
-    expect(dock.classes()).toContain('lg:col-span-5');
 
     const video = wrapper.find('[data-testid="preview-video"]');
     expect(video.exists()).toBe(true);
 
     const epItems = wrapper.findAll('[data-testid="episode-item"]');
     expect(epItems.length).toBe(3);
+
+    // Collapsing preview keeps <video> mounted (v-show) while toggling aria-expanded
+    const toggleBtn = wrapper.find('[data-testid="btn-toggle-preview-expand"]');
+    expect(toggleBtn.attributes('aria-expanded')).toBe('true');
+
+    await toggleBtn.trigger('click');
+    expect(toggleBtn.attributes('aria-expanded')).toBe('false');
+    expect(wrapper.find('[data-testid="preview-video"]').exists()).toBe(true);
+
+    // Triggering preview on an episode re-expands the panel
+    const ep2PreviewBtn = wrapper.find('[data-testid="btn-preview-episode"][data-episode-preview="2"]');
+    await ep2PreviewBtn.trigger('click');
+    expect(toggleBtn.attributes('aria-expanded')).toBe('true');
   });
 
   it('renders each episode card with a 3-zone structure (checkbox, title, preview button)', () => {
@@ -549,8 +557,8 @@ describe('EpisodePicker.vue', () => {
     const scrubber = wrapper.find('[data-testid="preview-scrubber"]');
     expect(scrubber.exists()).toBe(true);
     expect(scrubber.attributes('style')).toContain('linear-gradient');
-    expect(scrubber.attributes('style')).toContain('#8b5cf6');
-    expect(scrubber.attributes('style')).toContain('#334155');
+    expect(scrubber.attributes('style')).toContain('#cba6f7');
+    expect(scrubber.attributes('style')).toContain('#45475a');
 
     const timelineScrubber = wrapper.find('[data-testid="timeline-scrubber"]');
     expect(timelineScrubber.exists()).toBe(true);
@@ -559,8 +567,8 @@ describe('EpisodePicker.vue', () => {
     const volumeSlider = wrapper.find('[data-testid="preview-volume"]');
     expect(volumeSlider.exists()).toBe(true);
     expect(volumeSlider.attributes('style')).toContain('linear-gradient');
-    expect(volumeSlider.attributes('style')).toContain('#8b5cf6');
-    expect(volumeSlider.attributes('style')).toContain('#334155');
+    expect(volumeSlider.attributes('style')).toContain('#cba6f7');
+    expect(volumeSlider.attributes('style')).toContain('#45475a');
 
     const volumeSliderLegacy = wrapper.find('[data-testid="volume-slider"]');
     expect(volumeSliderLegacy.exists()).toBe(true);
@@ -667,14 +675,13 @@ describe('EpisodePicker.vue', () => {
     const copyBtn = wrapper.find('[data-testid="btn-copy-stream-url"]');
     expect(copyBtn.exists()).toBe(true);
     expect(copyBtn.attributes('disabled')).toBeDefined();
-    expect(copyBtn.classes()).toContain('disabled:opacity-50');
-    expect(copyBtn.classes()).toContain('disabled:cursor-not-allowed');
+    expect(copyBtn.attributes('data-copied')).toBe('false');
 
     await copyBtn.trigger('click');
     await wrapper.vm.$nextTick();
 
     expect(writeTextSpy).not.toHaveBeenCalled();
-    expect(copyBtn.find('.text-emerald-400').exists()).toBe(false);
+    expect(copyBtn.attributes('data-copied')).toBe('false');
   });
 
   it('enables copy stream button and triggers copied feedback when currentStreamSource is present and clipboard succeeds', async () => {
@@ -709,7 +716,7 @@ describe('EpisodePicker.vue', () => {
     await wrapper.vm.$nextTick();
 
     expect(writeTextSpy).toHaveBeenCalledWith('https://stream.example/live.m3u8');
-    expect(copyBtn.find('.text-emerald-400').exists()).toBe(true);
+    expect(copyBtn.attributes('data-copied')).toBe('true');
   });
 
   it('binds directly to SeriesSession workspace: eliminates prop-drilling of channelProbeMap and bubbling of probe-complete', async () => {

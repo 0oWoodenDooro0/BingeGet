@@ -2,25 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
-:root, select, option {
+:root,
+select,
+option {
   color-scheme: dark;
 }
 
-/* Custom scrollbars */
+body {
+  background-color: #1e1e2e;
+  color: #cdd6f4;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Catppuccin Mocha subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.6);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(79, 70, 229, 0.4);
+  background: #45475a;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(79, 70, 229, 0.8);
+  background: #585b70;
 }

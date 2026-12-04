@@ -93,6 +93,6 @@ describe('ChannelSelector.vue', () => {
     await hnzyBtn.trigger('click');
 
     expect(session.selectedChannel.value).toBe('hnzy');
-    expect(hnzyBtn.classes()).toContain('border-indigo-500');
+    expect(hnzyBtn.attributes('data-selected')).toBe('true');
   });
 });

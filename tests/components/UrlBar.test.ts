@@ -221,4 +221,44 @@ describe('UrlBar.vue', () => {
     expect(urlInput.classes()).not.toContain('transition-all');
     expect(urlInput.classes()).not.toContain('focus:ring-1');
   });
+
+  it('closes search results popover when close button is clicked or a result is selected', async () => {
+    const mockResults = [
+      {
+        title: '繁花',
+        year: '2023',
+        category: '陸劇',
+        url: 'https://chinaq.fun/tv-cn/1001/',
+        source_id: 'chinaq',
+        source_name: 'ChinaQ',
+        cover_url: null,
+      },
+    ];
+    const searchHandler = vi.fn().mockResolvedValue(mockResults);
+
+    const wrapper = mount(UrlBar, {
+      props: {
+        loading: false,
+        onSearch: searchHandler,
+      },
+    });
+
+    await wrapper.find('[data-testid="search-input"]').setValue('繁花');
+    await wrapper.find('[data-testid="search-btn"]').trigger('click');
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-testid="search-results-panel"]').exists()).toBe(true);
+    });
+
+    await wrapper.find('[data-testid="search-popover-close"]').trigger('click');
+    expect(wrapper.find('[data-testid="search-results-panel"]').exists()).toBe(false);
+
+    // Re-open by focusing input, then select result to auto-dismiss
+    await wrapper.find('[data-testid="search-input"]').trigger('focus');
+    expect(wrapper.find('[data-testid="search-results-panel"]').exists()).toBe(true);
+
+    await wrapper.find('[data-testid="search-result-item"]').trigger('click');
+    expect(wrapper.find('[data-testid="search-results-panel"]').exists()).toBe(false);
+    expect(wrapper.emitted('select-result')?.[0]?.[0]).toEqual(mockResults[0]);
+  });
 });

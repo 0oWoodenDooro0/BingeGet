@@ -114,8 +114,8 @@ describe('SeriesConfig.vue', () => {
     expect(emitted.saveDir).toBe('/custom/path');
   });
 
-  it('does not render cover artwork container even when coverUrl is provided', () => {
-    const wrapper = mount(SeriesConfig, {
+  it('renders cover artwork container when coverUrl is provided and omits it when absent', () => {
+    const withCover = mount(SeriesConfig, {
       props: {
         config: initialConfig,
         totalEpisodes: 30,
@@ -123,7 +123,16 @@ describe('SeriesConfig.vue', () => {
       },
     });
 
-    const coverBox = wrapper.find('[data-testid="series-header-cover"]');
-    expect(coverBox.exists()).toBe(false);
+    expect(withCover.find('[data-testid="series-header-cover"]').exists()).toBe(true);
+
+    const withoutCover = mount(SeriesConfig, {
+      props: {
+        config: initialConfig,
+        totalEpisodes: 30,
+        coverUrl: null,
+      },
+    });
+
+    expect(withoutCover.find('[data-testid="series-header-cover"]').exists()).toBe(false);
   });
 });
